@@ -4,7 +4,8 @@ Wtyczka której zadaniem jest blokowanie potencjalnie niebezpiecznych i nielegal
 - https://hole.cert.pl/domains/v2/domains.txt
 
 Nie jest to perfekcyjny system, więc może zawodzić - tak jak każdy inny
-UWAGA! WTYCZKA BLOKUJE LOCALHOSTA (::1) WIĘC JEŚLI BLOKUJE STRONĘ LOCALHOST, POWINNIŚCIE WYŁĄCZYĆ WTYCZKĘ.
+
+Blokowanie odbywa się przez mechanizm declarativeNetRequest (żądanie jest blokowane zanim strona się załaduje), a localhost (127.0.0.1, ::1) oraz adresy IP są celowo pomijane, więc nie powinny być blokowane.
 
 Jak wgrać wtyczkę:
 
