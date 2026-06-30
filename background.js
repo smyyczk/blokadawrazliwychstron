@@ -1,145 +1,151 @@
-async function fetchBlockedDomains() {
-    const response1 = await fetch('https://hole.cert.pl/domains/v2/domains.txt');
-    const text1 = await response1.text();
-    const domains1 = text1.split('\n').map(domain => domain.trim());
+// Źródła list domen do zablokowania (CERT Polska + listy z projektu StevenBlack/hosts).
+const DOMAIN_LIST_URLS = [
+    'https://hole.cert.pl/domains/v2/domains.txt',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/Badd-Boyz-Hosts/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/KADhosts/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/StevenBlack/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/URLHaus/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/UncheckyAds/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/adaway.org/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.2o7Net/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Dead/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Risk/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Spam/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/hostsVN/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/minecraft-hosts/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/mvps.org/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/someonewhocares.org/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/tiuxo/hosts',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/yoyo.org/hosts'
+];
 
-    const response2 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/Badd-Boyz-Hosts/hosts');
-    const text2 = await response2.text();
-    const domains2 = text2
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0') || line.startsWith('127.0.0.1')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
+// Wpisy występujące w plikach hosts, których NIE wolno blokować (m.in. localhost).
+const EXCLUDED_HOSTS = new Set([
+    'localhost',
+    'localhost.localdomain',
+    'local',
+    'broadcasthost',
+    'ip6-localhost',
+    'ip6-loopback',
+    'ip6-localnet',
+    'ip6-mcastprefix',
+    'ip6-allnodes',
+    'ip6-allrouters',
+    'ip6-allhosts',
+    '0.0.0.0',
+    '127.0.0.1',
+    '255.255.255.255',
+    '::1'
+]);
 
-    const response3 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/KADhosts/hosts');
-    const text3 = await response3.text();
-    const domains3 = text3
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
+// Poprawna nazwa domeny (z TLD). Odrzuca adresy IP, symbole wieloznaczne i błędne wpisy.
+const DOMAIN_REGEX = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
-    const response4 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/StevenBlack/hosts');
-    const text4 = await response4.text();
-    const domains4 = text4
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
+// Domeny dzielimy na porcje – jedna reguła declarativeNetRequest może zawierać wiele domen.
+const DOMAINS_PER_RULE = 1000;
 
-    const response5 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/URLHaus/hosts');
-    const text5 = await response5.text();
-    const domains5 = text5
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
+const REFRESH_ALARM_NAME = 'refresh-blocklist';
+const REFRESH_PERIOD_MINUTES = 24 * 60;
 
-    const response6 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/UncheckyAds/hosts');
-    const text6 = await response6.text();
-    const domains6 = text6
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response7 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/adaway.org/hosts');
-    const text7 = await response7.text();
-    const domains7 = text7
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response8 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.2o7Net/hosts');
-    const text8 = await response8.text();
-    const domains8 = text8
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response9 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Dead/hosts');
-    const text9 = await response9.text();
-    const domains9 = text9
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response10 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Risk/hosts');
-    const text10 = await response10.text();
-    const domains10 = text10
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response11 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/add.Spam/hosts');
-    const text11 = await response11.text();
-    const domains11 = text11
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response12 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/hostsVN/hosts');
-    const text12 = await response12.text();
-    const domains12 = text12
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response13 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/minecraft-hosts/hosts');
-    const text13 = await response13.text();
-    const domains13 = text13
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response14 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/mvps.org/hosts');
-    const text14 = await response14.text();
-    const domains14 = text14
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response15 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/someonewhocares.org/hosts');
-    const text15 = await response15.text();
-    const domains15 = text15
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response16 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/tiuxo/hosts');
-    const text16 = await response16.text();
-    const domains16 = text16
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    const response17 = await fetch('https://raw.githubusercontent.com/StevenBlack/hosts/refs/heads/master/data/yoyo.org/hosts');
-    const text17 = await response17.text();
-    const domains17 = text17
-        .split('\n')
-        .filter(line => line.startsWith('0.0.0.0')) // Filtruj tylko linie z adresami
-        .map(line => line.split(' ')[1].trim()); // Wyciągnij tylko domeny
-
-    return [...new Set([
-        ...domains1, ...domains2, ...domains3, ...domains4,
-        ...domains5, ...domains6, ...domains7, ...domains8,
-        ...domains9, ...domains10, ...domains11, ...domains12,
-        ...domains13, ...domains14, ...domains15, ...domains16,
-        ...domains17
-    ])]; // Połącz i usuń duplikaty
+function isBlockableDomain(domain) {
+    if (!domain || EXCLUDED_HOSTS.has(domain)) {
+        return false;
+    }
+    return DOMAIN_REGEX.test(domain);
 }
 
-let blockedDomains = [];
+// Parsuje zarówno format pliku hosts ("0.0.0.0 domena"), jak i zwykłą listę domen.
+function parseDomains(text) {
+    const domains = [];
+    for (const rawLine of text.split('\n')) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) {
+            continue;
+        }
+        const parts = line.split(/\s+/);
+        const candidate = (parts.length > 1 ? parts[1] : parts[0]).trim().toLowerCase();
+        if (isBlockableDomain(candidate)) {
+            domains.push(candidate);
+        }
+    }
+    return domains;
+}
 
-// Pobierz zablokowane domeny przy starcie wtyczki
-fetchBlockedDomains().then(domains => {
-    blockedDomains = domains;
+async function fetchBlockedDomains() {
+    const results = await Promise.allSettled(
+        DOMAIN_LIST_URLS.map(async (url) => {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status} dla ${url}`);
+            }
+            return parseDomains(await response.text());
+        })
+    );
+
+    const uniqueDomains = new Set();
+    for (const result of results) {
+        if (result.status === 'fulfilled') {
+            for (const domain of result.value) {
+                uniqueDomains.add(domain);
+            }
+        } else {
+            console.warn('Nie udało się pobrać listy domen:', result.reason);
+        }
+    }
+    return [...uniqueDomains];
+}
+
+function buildRedirectRules(domains) {
+    const rules = [];
+    let ruleId = 1;
+    for (let i = 0; i < domains.length; i += DOMAINS_PER_RULE) {
+        const chunk = domains.slice(i, i + DOMAINS_PER_RULE);
+        rules.push({
+            id: ruleId++,
+            priority: 1,
+            action: {
+                type: 'redirect',
+                redirect: { extensionPath: '/popup.html' }
+            },
+            condition: {
+                // requestDomains dopasowuje dokładną domenę oraz jej subdomeny,
+                // dzięki czemu "evil.com" nie zablokuje "notevil.com".
+                requestDomains: chunk,
+                resourceTypes: ['main_frame']
+            }
+        });
+    }
+    return rules;
+}
+
+async function updateBlockingRules() {
+    const domains = await fetchBlockedDomains();
+    if (domains.length === 0) {
+        console.warn('Lista zablokowanych domen jest pusta – pomijam aktualizację reguł.');
+        return;
+    }
+
+    const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
+    const removeRuleIds = existingRules.map((rule) => rule.id);
+    const addRules = buildRedirectRules(domains);
+
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+    console.log(
+        `Zaktualizowano blokadę: ${domains.length} domen w ${addRules.length} regułach.`
+    );
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+    updateBlockingRules();
+    chrome.alarms.create(REFRESH_ALARM_NAME, { periodInMinutes: REFRESH_PERIOD_MINUTES });
 });
 
-// Monitoruj aktualizacje kart
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-    if (changeInfo.status === 'loading') {
-        const url = new URL(tab.url);
-        if (blockedDomains.some(domain => url.hostname.endsWith(domain))) {
-            // Otwórz stronę informacyjną w nowej karcie
-            chrome.tabs.create({ url: chrome.runtime.getURL("popup.html") });
-            // Zakończ ładowanie zablokowanej strony
-            chrome.tabs.update(tabId, { url: "about:blank" }); // Zakończ ładowanie
-        }
+chrome.runtime.onStartup.addListener(() => {
+    updateBlockingRules();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === REFRESH_ALARM_NAME) {
+        updateBlockingRules();
     }
 });
